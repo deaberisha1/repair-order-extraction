@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Optional
 
 from src.dataset import DEFAULT_DATASET, load_examples
+from groq import APIError, AuthenticationError
+
 from src.extract import ExtractionError, build_client, extract_record, resolve_model_name
 from src.schema import Record
 from src.score import format_report, score
@@ -39,8 +41,10 @@ def run(argv: Optional[list[str]] = None) -> int:
         try:
             record = extract_record(example.message, example.received, client=client, model=model)
             results.append((example, record, None))
-        except ExtractionError as error:
-            results.append((example, None, str(error)))
+        except AuthenticationError:
+            raise
+        except (ExtractionError, APIError) as error:
+            results.append((example, None, " ".join(str(error).split())[:120]))
     print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
 
     report = score(results)
