@@ -4,3 +4,5 @@ __pycache__/
 .env
 .github/modernize/
 .github/modernize/
+data/.cache/
+.pytest_cache/

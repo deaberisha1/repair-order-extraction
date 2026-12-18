@@ -18,6 +18,9 @@ SCORED_FIELDS = (
 )
 
 ALWAYS_PRESENT = ("is_order",)
+RELAXED_FIELDS = ("device", "fault")
+RELAXED_THRESHOLD = 0.5
+PUNCTUATION = str.maketrans({c: " " for c in ".,;:!?\"'()-"})
 
 
 def normalise(value: Any) -> Any:
@@ -26,6 +29,21 @@ def normalise(value: Any) -> Any:
     if isinstance(value, date):
         return value.isoformat()
     return " ".join(str(value).split()).casefold()
+
+
+def tokens(value: Any) -> set[str]:
+    return set(str(value).translate(PUNCTUATION).split())
+
+
+def relaxed_match(expected: Any, got: Any) -> bool:
+    if expected == got:
+        return True
+    if expected is None or got is None:
+        return False
+    left, right = tokens(expected), tokens(got)
+    if not left or not right:
+        return False
+    return len(left & right) / len(left | right) >= RELAXED_THRESHOLD
 
 
 @dataclass
@@ -43,6 +61,7 @@ class FieldScore:
     total: int = 0
     correct_filled: int = 0
     total_filled: int = 0
+    relaxed_filled: int = 0
 
     @property
     def accuracy(self) -> float:
@@ -53,6 +72,12 @@ class FieldScore:
         if self.name in ALWAYS_PRESENT or not self.total_filled:
             return None
         return self.correct_filled / self.total_filled
+
+    @property
+    def accuracy_relaxed(self) -> Optional[float]:
+        if self.name not in RELAXED_FIELDS or not self.total_filled:
+            return None
+        return self.relaxed_filled / self.total_filled
 
 
 @dataclass
@@ -88,6 +113,8 @@ def score(results: list[tuple[Example, Optional[Record], Optional[str]]]) -> Rep
             if expected is not None:
                 tally.total_filled += 1
                 tally.correct_filled += hit
+                if name in RELAXED_FIELDS:
+                    tally.relaxed_filled += relaxed_match(expected, got)
             if not hit:
                 row_correct = False
                 report.mismatches.append(
@@ -106,7 +133,7 @@ def format_report(report: Report, model: str, dataset: str) -> str:
         "",
         f"field scores cover the {scored} messages that produced a valid record",
         "",
-        f"{'field':<20}{'all rows':>18}{'gold non-empty':>22}",
+        f"{'field':<20}{'all rows':>18}{'gold non-empty':>22}{'relaxed':>18}",
     ]
     for tally in report.scores:
         all_rows = f"{tally.correct}/{tally.total}  {tally.accuracy:6.1%}"
@@ -114,12 +141,18 @@ def format_report(report: Report, model: str, dataset: str) -> str:
         non_empty = (
             "-" if filled is None else f"{tally.correct_filled}/{tally.total_filled}  {filled:6.1%}"
         )
-        lines.append(f"{tally.name:<20}{all_rows:>18}{non_empty:>22}")
+        loose = tally.accuracy_relaxed
+        relaxed = (
+            "-" if loose is None else f"{tally.relaxed_filled}/{tally.total_filled}  {loose:6.1%}"
+        )
+        lines.append(f"{tally.name:<20}{all_rows:>18}{non_empty:>22}{relaxed:>18}")
 
     lines += [
         "",
         f"records fully correct: {report.exact_records}/{report.total}  {report.exact_accuracy:.1%}",
         f"failed extractions:    {len(report.failures)}",
+        "",
+        "relaxed = token overlap of at least 50%, for the free-text fields only",
     ]
 
     if report.failures:

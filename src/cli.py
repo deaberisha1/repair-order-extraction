@@ -6,6 +6,9 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+import time
+
+from src.cache import DEFAULT_CACHE, ResponseCache
 from src.dataset import DEFAULT_DATASET, load_examples
 from groq import APIError, AuthenticationError
 
@@ -23,6 +26,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument("--model", default=None)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--save", type=Path, default=None)
+    parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument("--delay", type=float, default=2.0)
     return parser.parse_args(argv)
 
 
@@ -34,13 +39,19 @@ def run(argv: Optional[list[str]] = None) -> int:
 
     model = resolve_model_name(args.model)
     client = build_client()
+    cache = ResponseCache(DEFAULT_CACHE, enabled=not args.no_cache)
 
     results: list[tuple] = []
     for position, example in enumerate(examples, start=1):
         print(f"\r  extracting {position}/{len(examples)}", end="", file=sys.stderr, flush=True)
         try:
-            record = extract_record(example.message, example.received, client=client, model=model)
+            before = len(cache)
+            record = extract_record(
+                example.message, example.received, client=client, model=model, cache=cache
+            )
             results.append((example, record, None))
+            if args.delay and len(cache) != before:
+                time.sleep(args.delay)
         except AuthenticationError:
             raise
         except (ExtractionError, APIError) as error:
