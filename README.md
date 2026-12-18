@@ -347,8 +347,8 @@ do not touch the dataset, so the derivation does not assume what it is trying to
 measure. Hand-computing thirty dates would have introduced arithmetic errors
 into the answer key itself.
 
-**Requirements are written by hand, not with pip freeze.** Three direct
-dependencies I chose, rather than fifteen transitive ones I did not.
+**Requirements are written by hand, not with pip freeze.** Five direct
+dependencies I chose, rather than the fifteen or so transitive ones I did not.
 
 ## What I left out
 
@@ -423,7 +423,7 @@ model.
 A model comparison. The same dataset and prompt run through gpt-oss-20b and
 gpt-oss-120b with a single flag.
 
-## Use of AI tools
+## What is mine, and where AI was used
 
 I used an AI assistant throughout, as a pair programmer rather than a code generator. The work was a back-and-forth: I described what I wanted, we talked through the options, I decided, and we drafted and reviewed the code together.
 
